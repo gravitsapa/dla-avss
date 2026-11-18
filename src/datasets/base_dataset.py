@@ -1,7 +1,9 @@
+import json
 import logging
 import random
-from abc import ABC, abstractmethod
+from abc import ABC
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Iterable, Optional
 
 import numpy as np
@@ -9,6 +11,7 @@ import soundfile as sf
 import torch
 import torchaudio
 from torch.utils.data import Dataset
+from tqdm.auto import tqdm
 
 from src.datasets.common import IndexType, SampleType
 from src.transforms.common import Transform
@@ -17,25 +20,25 @@ logger = logging.getLogger(__name__)
 
 
 class BaseDataset(Dataset, ABC):
-    """
-    Base class for the datasets.
-
-    Given a proper index (list[dict]), allows to process different datasets
-    for the same task in the identical manner. Therefore, to work with
-    several datasets, the user only have to define index in a nested class.
-    """
-
     def __init__(
         self,
-        index: IndexType,
+        audio_dir: str | Path,
+        mouths_dir: str | Path,
+        has_ground_truth: bool,
         target_sr: int = 16000,
         size_limit: Optional[int] = None,
         max_audio_length: Optional[int | float] = None,
         shuffle_index: bool = False,
         instance_transforms: Optional[dict[str, Transform]] = None,
+        use_index: bool = True,
     ):
-        self._validate_index(index)
-        self._add_lengths_to_index(index, target_sr)
+        self.audio_dir = Path(audio_dir).resolve()
+        self.mouths_dir = Path(mouths_dir).resolve()
+        self._has_ground_truth = has_ground_truth
+        self.target_sr = target_sr
+        self.use_index = use_index
+        self.index_path = self.audio_dir / "index.json"
+        index = self._create_of_load_index()
 
         index = self._filter_records_from_dataset(
             index,
@@ -50,9 +53,99 @@ class BaseDataset(Dataset, ABC):
         self.target_sr = target_sr
         self.instance_transforms = instance_transforms
 
-    @abstractmethod
     def has_ground_truth(self) -> bool:
-        raise NotImplementedError()
+        return self._has_ground_truth
+
+    def _create_of_load_index(self) -> IndexType:
+        if not self.use_index:
+            return self._create_index()
+
+        metadata = {
+            "version": 1,
+            "audio_dir": str(self.audio_dir),
+            "mouths_dir": str(self.mouths_dir),
+            "target_sr": self.target_sr,
+            "has_ground_truth": self.has_ground_truth(),
+        }
+        if self.index_path.is_file():
+            with self.index_path.open(encoding="utf-8") as file:
+                cached = json.load(file)
+            if cached["metadata"] == metadata:
+                index = cached["index"]
+                for entry in index:
+                    for key in entry:
+                        if key.endswith("_path"):
+                            entry[key] = Path(entry[key])
+                self._validate_index(index)
+                logger.info("Loaded dataset index from %s", self.index_path)
+                return index
+            logger.info("Index parameters changed; rebuilding %s", self.index_path)
+
+        index = self._create_index()
+        serializable = [
+            {
+                key: str(value) if isinstance(value, Path) else value
+                for key, value in entry.items()
+            }
+            for entry in index
+        ]
+        temporary_path = None
+        try:
+            with NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=self.audio_dir,
+                prefix="index-",
+                suffix=".tmp",
+                delete=False,
+            ) as file:
+                temporary_path = Path(file.name)
+                json.dump({"metadata": metadata, "index": serializable}, file, indent=2)
+            temporary_path.replace(self.index_path)
+        finally:
+            if temporary_path is not None:
+                temporary_path.unlink(missing_ok=True)
+        logger.info("Saved dataset index to %s", self.index_path)
+        return index
+
+    def _create_index(self) -> IndexType:
+        for directory in (self.audio_dir / "mix", self.mouths_dir):
+            if not directory.is_dir():
+                raise NotADirectoryError(directory)
+        index: IndexType = []
+        for mix_path in tqdm(
+            sorted((self.audio_dir / "mix").iterdir()),
+            desc="Building index",
+            unit="file",
+        ):
+            if not mix_path.is_file() or mix_path.suffix.lower() not in {
+                ".wav",
+                ".flac",
+                ".mp3",
+                ".m4a",
+            }:
+                continue
+            ids = mix_path.stem.split("_")
+            if len(ids) != 2 or not all(ids):
+                raise ValueError(f"Expected id1_id2 audio filename: {mix_path}")
+            id1, id2 = ids
+            entry = {
+                "id1": id1,
+                "id2": id2,
+                "mix_path": mix_path,
+                "mouth1_path": self.mouths_dir / f"{id1}.npz",
+                "mouth2_path": self.mouths_dir / f"{id2}.npz",
+            }
+            if self.has_ground_truth():
+                entry["s1_path"] = self.audio_dir / "s1" / mix_path.name
+                entry["s2_path"] = self.audio_dir / "s2" / mix_path.name
+            for key, path in entry.items():
+                if key.endswith("_path") and not path.is_file():
+                    raise FileNotFoundError(path)
+            index.append(entry)
+        self._validate_index(index)
+        self._add_lengths_to_index(index, self.target_sr)
+        return index
 
     def __getitem__(self, ind: int):
         data_dict = self._index[ind]
@@ -87,9 +180,6 @@ class BaseDataset(Dataset, ABC):
         return sample
 
     def __len__(self):
-        """
-        Get length of the dataset (length of the index).
-        """
         return len(self._index)
 
     def _load_mouth(
@@ -128,7 +218,7 @@ class BaseDataset(Dataset, ABC):
         if self.instance_transforms is not None:
             for transform_name in self.instance_transforms.keys():
                 if transform_name == "get_spectrogram":
-                    continue  # skip special key
+                    continue
                 if transform_name not in allowed_to_preprocess:
                     continue
 
@@ -143,6 +233,8 @@ class BaseDataset(Dataset, ABC):
         max_audio_length: Optional[int | float],
     ) -> list:
         initial_size = len(index)
+        if not initial_size:
+            return index
         if max_audio_length is not None:
             exceeds_audio_length = (
                 np.array([el["audio_len"] for el in index]) >= max_audio_length
@@ -191,7 +283,7 @@ class BaseDataset(Dataset, ABC):
         index: IndexType,
         target_sr: int,
     ):
-        for entry in index:
+        for entry in tqdm(index, desc="Reading audio metadata", unit="record"):
             audio_paths = ["mix_path"]
             if self.has_ground_truth():
                 target_paths = [
