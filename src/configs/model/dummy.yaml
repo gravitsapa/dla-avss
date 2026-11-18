@@ -1,0 +1,2 @@
+_target_: src.model.Dummy
+hidden_channels: 8

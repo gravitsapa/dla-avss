@@ -1,0 +1,36 @@
+defaults:
+  - model: dummy
+  - writer: cometml
+  - metrics: train
+  - datasets: onebatchtest
+  - dataloader: train
+  - transforms: train
+  - _self_
+
+dataset_dir: data/dla_dataset
+sample_rate: 16000
+optimizer:
+  _target_: torch.optim.AdamW
+  lr: 0.001
+lr_scheduler:
+  _target_: torch.optim.lr_scheduler.StepLR
+  step_size: 10
+  gamma: 0.9
+loss_function:
+  _target_: src.loss.SI_SNR
+trainer:
+  log_step: 1
+  n_epochs: 2
+  epoch_len: 1
+  device_tensors: [mix, mix_spectrogram, mouth1, mouth2, s1, s2]
+  resume_from: null
+  from_pretrained: null
+  device: auto
+  override: false
+  monitor: "max val_SI_SNRi"
+  save_period: 1
+  early_stop: 2
+  max_grad_norm: 5.0
+  skip_oom: false
+  save_dir: saved
+  seed: 1

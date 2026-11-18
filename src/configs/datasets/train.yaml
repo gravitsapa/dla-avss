@@ -1,0 +1,14 @@
+train:
+  _target_: src.datasets.custom_dataset.DlaDataset
+  dataset_dir: ${dataset_dir}
+  split: train
+  target_sr: ${sample_rate}
+  shuffle_index: false
+  instance_transforms: ${transforms.instance_transforms.train}
+val:
+  _target_: src.datasets.custom_dataset.DlaDataset
+  dataset_dir: ${dataset_dir}
+  split: val
+  target_sr: ${sample_rate}
+  shuffle_index: false
+  instance_transforms: ${transforms.instance_transforms.inference}
