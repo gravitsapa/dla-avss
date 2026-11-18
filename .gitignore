@@ -100,8 +100,9 @@ ENV/
 # mypy
 .mypy_cache/
 
-# input data, saved log, checkpoints, hydra outputs
+# input data, saved log, checkpoints, hydra outputs, tests
 data/
+tests/
 input/
 saved/
 wandb/

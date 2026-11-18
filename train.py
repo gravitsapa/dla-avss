@@ -1,5 +1,6 @@
 import warnings
 
+import comet_ml  # need to import before torch and sklearn
 import hydra
 import torch
 from hydra.utils import instantiate
