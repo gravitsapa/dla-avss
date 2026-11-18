@@ -1,10 +1,6 @@
-from pathlib import Path
-
-import pandas as pd
 import torch
 from tqdm.auto import tqdm
 
-from src.logger.utils import plot_spectrogram
 from src.metrics.tracker import MetricTracker
 from src.trainer.base_trainer import BaseTrainer
 
@@ -225,22 +221,40 @@ class Trainer(BaseTrainer):
         return batch
 
     def _log_batch(self, batch_idx, batch, mode="train"):
-        """
-        Log data from batch. Calls self.writer.add_* to log data
-        to the experiment tracker.
-
-        Args:
-            batch_idx (int): index of the current batch.
-            batch (dict): dict-based batch after going through
-                the 'process_batch' function.
-            mode (str): train or inference. Defines which logging
-                rules to apply.
-        """
-        index = torch.randint(len(batch["audio_path"]), ()).item()
-        self.log_spectrogram(index=index, **batch)
-        self.log_original_audio(index=index, **batch)
-
-        if mode == "train":  # the method is called only every self.log_step steps
-            self.log_augmented_audio(index=index, **batch)
-        else:
-            self.log_predictions(**batch)
+        index = torch.randint(len(batch["mix"]), ()).item()
+        sample_id = f"{batch['id1'][index]}_{batch['id2'][index]}"
+        for key in (
+            "mix",
+            "mix_original",
+            "s1",
+            "s1_original",
+            "s2",
+            "s2_original",
+            "prediction1",
+            "prediction2",
+        ):
+            if key not in batch:
+                continue
+            lengths = batch.get(f"{key}_length")
+            if lengths is None and key.startswith("prediction"):
+                lengths = batch["mix_length"]
+            if lengths is None:
+                raise KeyError(f"Missing lengths for {key}")
+            name = f"{sample_id}/{key}"
+            self.log_audio(
+                batch[key],
+                lengths,
+                batch["sample_rate"],
+                name=f"audio/{name}",
+                index=index,
+            )
+        for key in ("mix", "mix_original", "s1", "s1_original", "s2", "s2_original"):
+            spec_key = f"{key}_spectrogram"
+            if spec_key not in batch:
+                continue
+            self.log_spectrogram(
+                batch[spec_key],
+                batch[f"{spec_key}_length"],
+                name=f"spectrogram/{sample_id}/{key}",
+                index=index,
+            )

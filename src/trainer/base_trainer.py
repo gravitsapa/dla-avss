@@ -409,45 +409,25 @@ class BaseTrainer:
         else:
             self.model.load_state_dict(checkpoint)
 
-    def log_spectrogram(self, spectrogram, spectrogram_length, index, **batch):
-        length = int(spectrogram_length[index].item())
-        spectrogram_for_plot = spectrogram[index, :, :length].detach().cpu()
-        image = plot_spectrogram(spectrogram_for_plot)
-        self.writer.add_image("spectrogram", image)
+    @torch.no_grad()
+    def log_audio(self, audio, audio_length, sample_rate, name, index=0):
+        length = int(audio_length[index])
+        waveform = audio[index, ..., :length].detach().cpu()
+        self.writer.add_audio(name, waveform, sample_rate=int(sample_rate))
 
-    def log_audio(self, audio, audio_length, sample_rate, audio_path, name, index):
-        length = int(audio_length[index].item())
-        path = Path(audio_path[index]).name
-
-        waveform = audio[index, :length].detach().cpu()
-
-        self.writer.add_audio(
-            f"({name}){path}",
-            waveform,
-            sample_rate=sample_rate,
+    @torch.no_grad()
+    def log_spectrogram(self, data, data_length, name, index=0):
+        length = int(data_length[index])
+        value = (
+            data[index, ..., :length].detach().float().cpu()
+            if not data.is_complex()
+            else data[index, ..., :length].detach().cpu()
         )
-
-    def log_original_audio(
-        self,
-        original_audio,
-        original_audio_length,
-        sample_rate,
-        audio_path,
-        index,
-        **batch,
-    ):
-        self.log_audio(
-            original_audio,
-            original_audio_length,
-            sample_rate,
-            audio_path,
-            "original",
-            index=index,
-        )
-
-    def log_augmented_audio(
-        self, audio, audio_length, sample_rate, audio_path, index, **batch
-    ):
-        self.log_audio(
-            audio, audio_length, sample_rate, audio_path, "augmented", index=index
-        )
+        if value.ndim == 3:
+            value = value[0]
+        if value.is_complex():
+            value = value.abs().clamp_min(1e-8).log()
+        if value.ndim != 2:
+            raise ValueError("Expected a two-dimensional spectrogram to plot")
+        image = plot_spectrogram(value, name=name)
+        self.writer.add_image(name, image)
