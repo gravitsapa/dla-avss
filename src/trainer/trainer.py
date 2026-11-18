@@ -6,7 +6,6 @@ from tqdm.auto import tqdm
 
 from src.logger.utils import plot_spectrogram
 from src.metrics.tracker import MetricTracker
-from src.metrics.utils import calc_cer, calc_wer
 from src.trainer.base_trainer import BaseTrainer
 
 
@@ -193,6 +192,8 @@ class Trainer(BaseTrainer):
         batch = self.move_batch_to_device(batch)
         batch = self.transform_batch(batch)  # transform batch on device -- faster
 
+        batch_size = len(batch["mix"])
+
         metric_funcs = self.metrics["inference"]
         if self.is_train:
             metric_funcs = self.metrics["train"]
@@ -200,9 +201,6 @@ class Trainer(BaseTrainer):
 
         outputs = self.model(**batch)
         batch.update(outputs)
-
-        if now_is_eval:
-            batch = self.decode_batch(batch)
 
         all_losses = self.criterion(**batch)
         batch.update(all_losses)
@@ -217,9 +215,10 @@ class Trainer(BaseTrainer):
             self.lr_scheduler.step()
 
         if loss_is_correct:
-            # update metrics for each loss (in case of multiple losses)
             for loss_name in self.config.writer.loss_names:
-                metrics.update_mean(loss_name, batch[loss_name].item())
+                metrics.update_mean(
+                    loss_name, batch[loss_name].item() * batch_size, batch_size
+                )
 
         for met in metric_funcs:
             metrics.update_by_type(met.avg_type(), met.name, **met(**batch))

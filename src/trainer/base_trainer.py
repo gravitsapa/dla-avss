@@ -7,10 +7,8 @@ from torch.nn.utils import clip_grad_norm_
 from tqdm.auto import tqdm
 
 from src.datasets.data_utils import inf_loop
-from src.decoding.base import DecodeMethod
 from src.logger.utils import plot_spectrogram
 from src.metrics.tracker import MetricTracker
-from src.metrics.utils import calc_cer, calc_wer
 from src.utils.io_utils import ROOT_PATH
 
 
@@ -26,15 +24,14 @@ class BaseTrainer:
         metrics,
         optimizer,
         lr_scheduler,
-        text_encoder,
         config,
         device,
         dataloaders,
         logger,
         writer,
+        batch_transforms,
         epoch_len=None,
         skip_oom=True,
-        batch_transforms=None,
     ):
         """
         Args:
@@ -65,9 +62,6 @@ class BaseTrainer:
 
         self.config = config
         self.cfg_trainer = self.config.trainer
-        self.decode_methods = [
-            DecodeMethod(method) for method in self.cfg_trainer.decode_methods
-        ]
 
         self.device = device
         self.skip_oom = skip_oom
@@ -79,7 +73,6 @@ class BaseTrainer:
         self.criterion = criterion
         self.optimizer = optimizer
         self.lr_scheduler = lr_scheduler
-        self.text_encoder = text_encoder
         self.batch_transforms = batch_transforms
 
         # define dataloaders
@@ -244,26 +237,6 @@ class BaseTrainer:
                 batch[transform_name] = transforms[transform_name](
                     batch[transform_name]
                 )
-        return batch
-
-    def decode_batch(self, batch):
-        for decode_method in self.decode_methods:
-            decoded_tokens = self.model.decode(
-                decode_method=decode_method,
-                **batch,
-            )
-            batch.update(
-                {
-                    f"{key}_{str(decode_method)}": val
-                    for key, val in decoded_tokens.items()
-                }
-            )
-            prediction = self.text_encoder.decode_batch(
-                tokens=decoded_tokens["tokens_predicted"],
-                lengths=decoded_tokens["lengths_predicted"],
-            )
-            batch[f"text_predicted_{str(decode_method)}"] = prediction
-
         return batch
 
     def _clip_grad_norm(self):
@@ -478,29 +451,3 @@ class BaseTrainer:
         self.log_audio(
             audio, audio_length, sample_rate, audio_path, "augmented", index=index
         )
-
-    def log_predictions(self, text, audio_path, examples_to_log=10, **batch):
-        for decode_method in self.decode_methods:
-            if f"text_predicted_{str(decode_method)}" not in batch:
-                continue
-            texts_predicted = batch[f"text_predicted_{str(decode_method)}"]
-
-            tuples = list(zip(texts_predicted, text, audio_path))
-
-            rows = {}
-            for pred, target, path in tuples[:examples_to_log]:
-                target = self.text_encoder.normalize_text(target)
-                wer = calc_wer(target, pred) * 100
-                cer = calc_cer(target, pred) * 100
-
-                rows[Path(path).name] = {
-                    "step": self.writer.step,
-                    "method": str(decode_method),
-                    "target": target,
-                    "predictions": pred,
-                    "wer": wer,
-                    "cer": cer,
-                }
-            self.writer.add_table(
-                "predictions", pd.DataFrame.from_dict(rows, orient="index")
-            )

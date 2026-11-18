@@ -17,7 +17,7 @@ class BestPermutationLoss(nn.Module, ABC):
         prediction1: torch.Tensor,
         prediction2: torch.Tensor,
         **batch,
-    ) -> torch.Tensor:
+    ) -> dict:
         p1_loss = (
             self._single_loss(s1, s1_length, prediction1)
             + self._single_loss(s2, s2_length, prediction2)
@@ -28,7 +28,7 @@ class BestPermutationLoss(nn.Module, ABC):
             + self._single_loss(s2, s2_length, prediction1)
         ) / 2
 
-        return torch.minimum(p1_loss, p2_loss).mean()
+        return {"loss": torch.minimum(p1_loss, p2_loss).mean()}
 
     @abstractmethod
     def _single_loss(
