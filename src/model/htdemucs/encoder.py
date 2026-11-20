@@ -18,6 +18,7 @@ class Encoder(nn.Module):
         dconv_depth: int = 2,
         dconv_comp: int = 4,
         dconv_init: float = 1e-4,
+        norm: bool = False,
     ) -> None:
         super().__init__()
         self.freq: bool = freq
@@ -42,7 +43,9 @@ class Encoder(nn.Module):
                 padding=padding,
             )
 
-        self.norm1: nn.GroupNorm = nn.GroupNorm(norm_groups, chout)
+        self.norm1: nn.GroupNorm | nn.Identity = (
+            nn.GroupNorm(norm_groups, chout) if norm else nn.Identity()
+        )
         self.dconv: DConv = DConv(
             chout, compress=dconv_comp, depth=dconv_depth, init=dconv_init
         )
@@ -64,7 +67,9 @@ class Encoder(nn.Module):
                     stride=1,
                     padding=context,
                 )
-            self.norm2: nn.GroupNorm = nn.GroupNorm(norm_groups, 2 * chout)
+            self.norm2: nn.GroupNorm | nn.Identity = (
+                nn.GroupNorm(norm_groups, 2 * chout) if norm else nn.Identity()
+            )
 
     def forward(self, x: Tensor) -> Tensor:
         if not self.freq:

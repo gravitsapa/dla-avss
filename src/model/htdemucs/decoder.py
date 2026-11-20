@@ -19,6 +19,7 @@ class Decoder(nn.Module):
         dconv_depth: int = 2,
         dconv_comp: int = 4,
         dconv_init: float = 1e-4,
+        norm: bool = False,
     ) -> None:
         super().__init__()
         self.freq: bool = freq
@@ -41,7 +42,9 @@ class Decoder(nn.Module):
                 stride=stride,
             )
 
-        self.norm2: nn.GroupNorm = nn.GroupNorm(norm_groups, chout)
+        self.norm2: nn.GroupNorm | nn.Identity = (
+            nn.GroupNorm(norm_groups, chout) if norm else nn.Identity()
+        )
         self.rewrite: nn.Conv1d | nn.Conv2d | None = None
         if rewrite:
             if freq:
@@ -60,7 +63,9 @@ class Decoder(nn.Module):
                     stride=1,
                     padding=context,
                 )
-            self.norm1: nn.GroupNorm = nn.GroupNorm(norm_groups, 2 * chin)
+            self.norm1: nn.GroupNorm | nn.Identity = (
+                nn.GroupNorm(norm_groups, 2 * chin) if norm else nn.Identity()
+            )
 
         self.dconv: DConv = DConv(
             chin, compress=dconv_comp, depth=dconv_depth, init=dconv_init
