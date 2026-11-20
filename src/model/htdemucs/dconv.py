@@ -3,9 +3,12 @@ from torch import Tensor, nn
 
 
 class LayerScale(nn.Module):
-    def __init__(self, channels: int, init: float = 1e-4) -> None:
+    def __init__(
+        self, channels: int, init: float = 1e-4, channel_last: bool = False
+    ) -> None:
         super().__init__()
-        self.scale: nn.Parameter = nn.Parameter(torch.full((1, channels, 1), init))
+        shape: tuple[int, ...] = (channels,) if channel_last else (1, channels, 1)
+        self.scale: nn.Parameter = nn.Parameter(torch.full(shape, init))
 
     def forward(self, x: Tensor) -> Tensor:
         return self.scale * x
