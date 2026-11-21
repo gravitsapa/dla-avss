@@ -1,3 +1,5 @@
+from collections.abc import Sequence
+
 import torch
 from tqdm.auto import tqdm
 
@@ -104,7 +106,6 @@ class Trainer(BaseTrainer):
                     "learning rate", self.lr_scheduler.get_last_lr()[0]
                 )
                 self._log_scalars(self.train_metrics)
-                self._log_batch(batch_idx, batch)
                 # we don't want to reset train metrics at the start of every epoch
                 # because we are interested in recent train metrics
                 last_train_metrics = self.train_metrics.result()
@@ -114,6 +115,7 @@ class Trainer(BaseTrainer):
 
         logs = last_train_metrics
         self.writer.set_step(epoch * self.epoch_len)
+        self._log_batch(batch_idx, batch)
         logs.update(self._log_peak_gpu_memory())
 
         # Run val/test
@@ -223,16 +225,20 @@ class Trainer(BaseTrainer):
     def _log_batch(self, batch_idx, batch, mode="train"):
         index = torch.randint(len(batch["mix"]), ()).item()
         sample_id = f"{batch['id1'][index]}_{batch['id2'][index]}"
-        for key in (
-            "mix",
-            "mix_original",
-            "s1",
-            "s1_original",
-            "s2",
-            "s2_original",
-            "prediction1",
-            "prediction2",
-        ):
+        audio_keys: Sequence[str] = self.cfg_trainer.get(
+            "log_audio_keys",
+            (
+                "mix",
+                "mix_original",
+                "s1",
+                "s1_original",
+                "s2",
+                "s2_original",
+                "prediction1",
+                "prediction2",
+            ),
+        )
+        for key in audio_keys:
             if key not in batch:
                 continue
             lengths = batch.get(f"{key}_length")

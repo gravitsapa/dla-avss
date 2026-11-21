@@ -109,7 +109,7 @@ class HTDemucs(nn.Module):
         out = out.permute(0, 1, 2, 4, 5, 3).contiguous()
         return torch.view_as_complex(out)
 
-    def forward(self, mix: Tensor) -> Tensor:
+    def forward(self, mix: Tensor, **batch: object) -> dict[str, Tensor]:
         length: int = mix.shape[-1]
         x: Tensor = self._magnitude(self._spec(mix))
         batch, channels, freqs, frames = x.shape
@@ -146,4 +146,8 @@ class HTDemucs(nn.Module):
 
         xt = xt.reshape(batch, sources, self.audio_channels, length)
         xt = xt * std_t[:, None] + mean_t[:, None]
-        return x + xt
+        prediction: Tensor = x + xt
+        return {
+            "prediction1": prediction[:, 0],
+            "prediction2": prediction[:, 1],
+        }

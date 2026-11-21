@@ -16,6 +16,7 @@ class DlaDataset(BaseDataset):
         size_limit: Optional[int] = None,
         target_sr: int = 16000,
         use_index: bool = True,
+        load_mouths: bool = True,
     ):
         if split not in {"train", "val", "test"}:
             raise ValueError(f"Expected train, val or test split, got {split!r}")
@@ -30,4 +31,5 @@ class DlaDataset(BaseDataset):
             size_limit=size_limit,
             target_sr=target_sr,
             use_index=use_index,
+            load_mouths=load_mouths,
         )

@@ -31,12 +31,14 @@ class BaseDataset(Dataset, ABC):
         shuffle_index: bool = False,
         instance_transforms: Optional[dict[str, Transform]] = None,
         use_index: bool = True,
+        load_mouths: bool = True,
     ):
         self.audio_dir = Path(audio_dir).resolve()
         self.mouths_dir = Path(mouths_dir).resolve()
         self._has_ground_truth = has_ground_truth
         self.target_sr = target_sr
         self.use_index = use_index
+        self.load_mouths = load_mouths
         self.index_path = self.audio_dir / "index.json"
         index = self._create_of_load_index()
 
@@ -66,6 +68,7 @@ class BaseDataset(Dataset, ABC):
             "mouths_dir": str(self.mouths_dir),
             "target_sr": self.target_sr,
             "has_ground_truth": self.has_ground_truth(),
+            "load_mouths": self.load_mouths,
         }
         if self.index_path.is_file():
             with self.index_path.open(encoding="utf-8") as file:
@@ -109,7 +112,10 @@ class BaseDataset(Dataset, ABC):
         return index
 
     def _create_index(self) -> IndexType:
-        for directory in (self.audio_dir / "mix", self.mouths_dir):
+        directories: list[Path] = [self.audio_dir / "mix"]
+        if self.load_mouths:
+            directories.append(self.mouths_dir)
+        for directory in directories:
             if not directory.is_dir():
                 raise NotADirectoryError(directory)
         index: IndexType = []
@@ -133,9 +139,10 @@ class BaseDataset(Dataset, ABC):
                 "id1": id1,
                 "id2": id2,
                 "mix_path": mix_path,
-                "mouth1_path": self.mouths_dir / f"{id1}.npz",
-                "mouth2_path": self.mouths_dir / f"{id2}.npz",
             }
+            if self.load_mouths:
+                entry["mouth1_path"] = self.mouths_dir / f"{id1}.npz"
+                entry["mouth2_path"] = self.mouths_dir / f"{id2}.npz"
             if self.has_ground_truth():
                 entry["s1_path"] = self.audio_dir / "s1" / mix_path.name
                 entry["s2_path"] = self.audio_dir / "s2" / mix_path.name
@@ -150,6 +157,10 @@ class BaseDataset(Dataset, ABC):
     def __getitem__(self, ind: int):
         data_dict = self._index[ind]
         sample = {}
+        has_spectrogram: bool = (
+            self.instance_transforms is not None
+            and "get_spectrogram" in self.instance_transforms
+        )
 
         sample["sample_rate"] = self.target_sr
         sample["id1"] = data_dict["id1"]
@@ -158,11 +169,13 @@ class BaseDataset(Dataset, ABC):
         sample["mix"] = sample["mix_original"].detach().clone()
         sample = self._preprocess_data(sample, "mix")
 
-        sample["mix_spectrogram"] = self._get_spectrogram(sample["mix"])
-        sample = self._preprocess_data(sample, "mix_spectrogram")
+        if has_spectrogram:
+            sample["mix_spectrogram"] = self._get_spectrogram(sample["mix"])
+            sample = self._preprocess_data(sample, "mix_spectrogram")
 
-        sample["mouth1"] = self._load_mouth(data_dict["mouth1_path"])
-        sample["mouth2"] = self._load_mouth(data_dict["mouth2_path"])
+        if self.load_mouths:
+            sample["mouth1"] = self._load_mouth(data_dict["mouth1_path"])
+            sample["mouth2"] = self._load_mouth(data_dict["mouth2_path"])
 
         if self.has_ground_truth():
             for speaker in ["1", "2"]:
@@ -172,10 +185,11 @@ class BaseDataset(Dataset, ABC):
                 sample[f"s{speaker}"] = sample[f"s{speaker}_original"].detach().clone()
                 sample = self._preprocess_data(sample, f"s{speaker}")
 
-                sample[f"s{speaker}_spectrogram"] = self._get_spectrogram(
-                    sample[f"s{speaker}"]
-                )
-                sample = self._preprocess_data(sample, f"s{speaker}_spectrogram")
+                if has_spectrogram:
+                    sample[f"s{speaker}_spectrogram"] = self._get_spectrogram(
+                        sample[f"s{speaker}"]
+                    )
+                    sample = self._preprocess_data(sample, f"s{speaker}_spectrogram")
 
         return sample
 
@@ -330,9 +344,9 @@ class BaseDataset(Dataset, ABC):
                 "id1",
                 "id2",
                 "mix_path",
-                "mouth1_path",
-                "mouth2_path",
             ]
+            if self.load_mouths:
+                essential_fields += ["mouth1_path", "mouth2_path"]
             if self.has_ground_truth():
                 target_paths = [
                     "s1_path",
