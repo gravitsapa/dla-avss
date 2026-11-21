@@ -1,0 +1,55 @@
+defaults:
+  - model: htdemucs
+  - writer: cometml
+  - metrics: train
+  - datasets: htdemucs
+  - dataloader: train
+  - transforms: train
+  - _self_
+
+dataset_dir: data/dla_dataset
+sample_rate: 16000
+
+dataloader:
+  batch_size: 20
+  num_workers: 8
+  pin_memory: true
+
+writer:
+  run_name: htdemucs-100epochs
+
+optimizer:
+  _target_: torch.optim.AdamW
+  lr: 0.0003
+  weight_decay: 0.01
+
+lr_scheduler:
+  _target_: torch.optim.lr_scheduler.CosineAnnealingLR
+  T_max: 100000
+  eta_min: 0.00001
+
+loss_function:
+  _target_: src.loss.SI_SNR
+
+metrics:
+  inference:
+    - _target_: src.metrics.SI_SNRi
+
+trainer:
+  log_step: 10
+  log_audio_keys: [mix, s1, s2, prediction1, prediction2]
+  n_epochs: 100
+  eval_period: 5
+  epoch_len: null
+  device_tensors: [mix, s1, s2]
+  resume_from: null
+  from_pretrained: null
+  device: cuda
+  override: false
+  monitor: "max val_SI_SNRi"
+  save_period: 5
+  early_stop: 0
+  max_grad_norm: 5.0
+  skip_oom: false
+  save_dir: saved
+  seed: 1
