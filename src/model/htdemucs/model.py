@@ -6,6 +6,8 @@ from ._model_helpers import ScaledEmbedding, ispectro, spectro
 from .decoder import Decoder
 from .encoder import Encoder
 from .transformer import CrossTransformerEncoder
+from .visual_part.audio_visual_attention import AudioVisualAttention
+from .visual_part.vit import ViTEncoder
 
 
 class HTDemucs(nn.Module):
@@ -76,6 +78,11 @@ class HTDemucs(nn.Module):
         self.crosstransformer: CrossTransformerEncoder = CrossTransformerEncoder(
             dim=chin
         )
+        self.visual_encoder: ViTEncoder = ViTEncoder()
+        self.visual_before_z: AudioVisualAttention = AudioVisualAttention(dim=chin)
+        self.visual_before_t: AudioVisualAttention = AudioVisualAttention(dim=chin)
+        self.visual_after_z: AudioVisualAttention = AudioVisualAttention(dim=chin)
+        self.visual_after_t: AudioVisualAttention = AudioVisualAttention(dim=chin)
 
     def _spec(self, x: Tensor) -> Tensor:
         length: int = x.shape[-1]
@@ -109,7 +116,7 @@ class HTDemucs(nn.Module):
         out = out.permute(0, 1, 2, 4, 5, 3).contiguous()
         return torch.view_as_complex(out)
 
-    def forward(self, mix: Tensor) -> Tensor:
+    def forward(self, mix: Tensor, mouth1: Tensor, mouth2: Tensor) -> Tensor:
         length: int = mix.shape[-1]
         x: Tensor = self._magnitude(self._spec(mix))
         batch, channels, freqs, frames = x.shape
@@ -134,7 +141,15 @@ class HTDemucs(nn.Module):
                 x = x + self.freq_emb_scale * embedding.T[None, :, :, None]
             saved.append(x)
 
+        video1: Tensor = self.visual_encoder(mouth1)
+        video2: Tensor = self.visual_encoder(mouth2)
+
+        x = self.visual_before_z(x, video1, video2)
+        xt = self.visual_before_t(xt, video1, video2)
         x, xt = self.crosstransformer(x, xt)
+        x = self.visual_after_z(x, video1, video2)
+        xt = self.visual_after_t(xt, video1, video2)
+
         for decode, decode_t in zip(self.decoder, self.tdecoder):
             x = decode(x, saved.pop(), frames)
             xt = decode_t(xt, saved_t.pop(), lengths_t.pop())
