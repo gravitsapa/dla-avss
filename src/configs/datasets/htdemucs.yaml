@@ -1,0 +1,14 @@
+train:
+  _target_: src.datasets.custom_dataset.DlaDataset
+  dataset_dir: ${dataset_dir}
+  split: train
+  target_sr: ${sample_rate}
+  instance_transforms: null
+  load_mouths: false
+val:
+  _target_: src.datasets.custom_dataset.DlaDataset
+  dataset_dir: ${dataset_dir}
+  split: val
+  target_sr: ${sample_rate}
+  instance_transforms: null
+  load_mouths: false

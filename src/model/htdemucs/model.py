@@ -161,4 +161,8 @@ class HTDemucs(nn.Module):
 
         xt = xt.reshape(batch, sources, self.audio_channels, length)
         xt = xt * std_t[:, None] + mean_t[:, None]
-        return x + xt
+        prediction: Tensor = x + xt
+        return {
+            "prediction1": prediction[:, 0],
+            "prediction2": prediction[:, 1],
+        }

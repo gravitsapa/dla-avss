@@ -1,11 +1,13 @@
-from abc import abstractmethod
+from pathlib import Path
 
+import pandas as pd
 import torch
 from numpy import inf
 from torch.nn.utils import clip_grad_norm_
 from tqdm.auto import tqdm
 
 from src.datasets.data_utils import inf_loop
+from src.logger.utils import plot_spectrogram
 from src.metrics.tracker import MetricTracker
 from src.utils.io_utils import ROOT_PATH
 
@@ -22,15 +24,14 @@ class BaseTrainer:
         metrics,
         optimizer,
         lr_scheduler,
-        text_encoder,
         config,
         device,
         dataloaders,
         logger,
         writer,
+        batch_transforms,
         epoch_len=None,
         skip_oom=True,
-        batch_transforms=None,
     ):
         """
         Args:
@@ -72,7 +73,6 @@ class BaseTrainer:
         self.criterion = criterion
         self.optimizer = optimizer
         self.lr_scheduler = lr_scheduler
-        self.text_encoder = text_encoder
         self.batch_transforms = batch_transforms
 
         # define dataloaders
@@ -93,6 +93,7 @@ class BaseTrainer:
         self._last_epoch = 0  # required for saving on interruption
         self.start_epoch = 1
         self.epochs = self.cfg_trainer.n_epochs
+        self.eval_period: int = self.cfg_trainer.get("eval_period", 1)
 
         # configuration to monitor model performance and save best
 
@@ -121,15 +122,17 @@ class BaseTrainer:
         # define metrics
         self.metrics = metrics
         self.train_metrics = MetricTracker(
-            *self.config.writer.loss_names,
-            "grad_norm",
-            *[m.name for m in self.metrics["train"]],
-            writer=self.writer,
+            list(self.config.writer.loss_names)
+            + ["grad_norm"]
+            + [m.name for m in self.metrics["train"] if m.avg_type() == "mean"],
+            [m.name for m in self.metrics["train"] if m.avg_type() == "sum"],
         )
         self.evaluation_metrics = MetricTracker(
-            *self.config.writer.loss_names,
-            *[m.name for m in self.metrics["inference"]],
-            writer=self.writer,
+            list(self.config.writer.loss_names)
+            + [m.name for m in self.metrics["inference"] if m.avg_type() == "mean"],
+            sum_keys=[
+                m.name for m in self.metrics["inference"] if m.avg_type() == "sum"
+            ],
         )
 
         # define checkpoint dir and init everything if required
@@ -144,145 +147,6 @@ class BaseTrainer:
 
         if config.trainer.get("from_pretrained") is not None:
             self._from_pretrained(config.trainer.get("from_pretrained"))
-
-    def train(self):
-        """
-        Wrapper around training process to save model on keyboard interrupt.
-        """
-        try:
-            self._train_process()
-        except KeyboardInterrupt as e:
-            self.logger.info("Saving model on keyboard interrupt")
-            self._save_checkpoint(self._last_epoch, save_best=False)
-            raise e
-
-    def _train_process(self):
-        """
-        Full training logic:
-
-        Training model for an epoch, evaluating it on non-train partitions,
-        and monitoring the performance improvement (for early stopping
-        and saving the best checkpoint).
-        """
-        not_improved_count = 0
-        for epoch in range(self.start_epoch, self.epochs + 1):
-            self._last_epoch = epoch
-            result = self._train_epoch(epoch)
-
-            # save logged information into logs dict
-            logs = {"epoch": epoch}
-            logs.update(result)
-
-            # print logged information to the screen
-            for key, value in logs.items():
-                self.logger.info(f"    {key:15s}: {value}")
-
-            # evaluate model performance according to configured metric,
-            # save best checkpoint as model_best
-            best, stop_process, not_improved_count = self._monitor_performance(
-                logs, not_improved_count
-            )
-
-            if epoch % self.save_period == 0 or best:
-                self._save_checkpoint(epoch, save_best=best, only_best=True)
-
-            if stop_process:  # early_stop
-                break
-
-    def _train_epoch(self, epoch):
-        """
-        Training logic for an epoch, including logging and evaluation on
-        non-train partitions.
-
-        Args:
-            epoch (int): current training epoch.
-        Returns:
-            logs (dict): logs that contain the average loss and metric in
-                this epoch.
-        """
-        self.is_train = True
-        self.model.train()
-        self.train_metrics.reset()
-        self.writer.set_step((epoch - 1) * self.epoch_len)
-        self.writer.add_scalar("epoch", epoch)
-        for batch_idx, batch in enumerate(
-            tqdm(self.train_dataloader, desc="train", total=self.epoch_len)
-        ):
-            try:
-                batch = self.process_batch(
-                    batch,
-                    metrics=self.train_metrics,
-                )
-            except torch.cuda.OutOfMemoryError as e:
-                if self.skip_oom:
-                    self.logger.warning("OOM on batch. Skipping batch.")
-                    torch.cuda.empty_cache()  # free some memory
-                    continue
-                else:
-                    raise e
-
-            self.train_metrics.update("grad_norm", self._get_grad_norm())
-
-            # log current results
-            if batch_idx % self.log_step == 0:
-                self.writer.set_step((epoch - 1) * self.epoch_len + batch_idx)
-                self.logger.debug(
-                    "Train Epoch: {} {} Loss: {:.6f}".format(
-                        epoch, self._progress(batch_idx), batch["loss"].item()
-                    )
-                )
-                self.writer.add_scalar(
-                    "learning rate", self.lr_scheduler.get_last_lr()[0]
-                )
-                self._log_scalars(self.train_metrics)
-                self._log_batch(batch_idx, batch)
-                # we don't want to reset train metrics at the start of every epoch
-                # because we are interested in recent train metrics
-                last_train_metrics = self.train_metrics.result()
-                self.train_metrics.reset()
-            if batch_idx + 1 >= self.epoch_len:
-                break
-
-        logs = last_train_metrics
-
-        # Run val/test
-        for part, dataloader in self.evaluation_dataloaders.items():
-            val_logs = self._evaluation_epoch(epoch, part, dataloader)
-            logs.update(**{f"{part}_{name}": value for name, value in val_logs.items()})
-
-        return logs
-
-    def _evaluation_epoch(self, epoch, part, dataloader):
-        """
-        Evaluate model on the partition after training for an epoch.
-
-        Args:
-            epoch (int): current training epoch.
-            part (str): partition to evaluate on
-            dataloader (DataLoader): dataloader for the partition.
-        Returns:
-            logs (dict): logs that contain the information about evaluation.
-        """
-        self.is_train = False
-        self.model.eval()
-        self.evaluation_metrics.reset()
-        with torch.no_grad():
-            for batch_idx, batch in tqdm(
-                enumerate(dataloader),
-                desc=part,
-                total=len(dataloader),
-            ):
-                batch = self.process_batch(
-                    batch,
-                    metrics=self.evaluation_metrics,
-                )
-            self.writer.set_step(epoch * self.epoch_len, part)
-            self._log_scalars(self.evaluation_metrics)
-            self._log_batch(
-                batch_idx, batch, part
-            )  # log only the last batch during inference
-
-        return self.evaluation_metrics.result()
 
     def _monitor_performance(self, logs, not_improved_count):
         """
@@ -425,23 +289,6 @@ class BaseTrainer:
             total = self.epoch_len
         return base.format(current, total, 100.0 * current / total)
 
-    @abstractmethod
-    def _log_batch(self, batch_idx, batch, mode="train"):
-        """
-        Abstract method. Should be defined in the nested Trainer Class.
-
-        Log data from batch. Calls self.writer.add_* to log data
-        to the experiment tracker.
-
-        Args:
-            batch_idx (int): index of the current batch.
-            batch (dict): dict-based batch after going through
-                the 'process_batch' function.
-            mode (str): train or inference. Defines which logging
-                rules to apply.
-        """
-        return NotImplementedError()
-
     def _log_scalars(self, metric_tracker: MetricTracker):
         """
         Wrapper around the writer 'add_scalar' to log all metrics.
@@ -451,8 +298,16 @@ class BaseTrainer:
         """
         if self.writer is None:
             return
-        for metric_name in metric_tracker.keys():
-            self.writer.add_scalar(f"{metric_name}", metric_tracker.avg(metric_name))
+        for metric_name, metric_value in metric_tracker.result().items():
+            self.writer.add_scalar(f"{metric_name}", metric_value)
+
+    def _log_peak_gpu_memory(self):
+        if torch.device(self.device).type != "cuda":
+            return {}
+        peak_mib = torch.cuda.max_memory_allocated(self.device) / (1024**2)
+        if self.writer is not None:
+            self.writer.add_scalar("peak_gpu_memory_mib", peak_mib)
+        return {"peak_gpu_memory_mib": peak_mib}
 
     def _save_checkpoint(self, epoch, save_best=False, only_best=False):
         """
@@ -502,7 +357,7 @@ class BaseTrainer:
         """
         resume_path = str(resume_path)
         self.logger.info(f"Loading checkpoint: {resume_path} ...")
-        checkpoint = torch.load(resume_path, self.device)
+        checkpoint = torch.load(resume_path, self.device, weights_only=False)
         self.start_epoch = checkpoint["epoch"] + 1
         self.mnt_best = checkpoint["monitor_best"]
 
@@ -548,9 +403,32 @@ class BaseTrainer:
             self.logger.info(f"Loading model weights from: {pretrained_path} ...")
         else:
             print(f"Loading model weights from: {pretrained_path} ...")
-        checkpoint = torch.load(pretrained_path, self.device)
+        checkpoint = torch.load(pretrained_path, self.device, weights_only=False)
 
         if checkpoint.get("state_dict") is not None:
             self.model.load_state_dict(checkpoint["state_dict"])
         else:
             self.model.load_state_dict(checkpoint)
+
+    @torch.no_grad()
+    def log_audio(self, audio, audio_length, sample_rate, name, index=0):
+        length = int(audio_length[index])
+        waveform = audio[index, ..., :length].detach().cpu()
+        self.writer.add_audio(name, waveform, sample_rate=int(sample_rate))
+
+    @torch.no_grad()
+    def log_spectrogram(self, data, data_length, name, index=0):
+        length = int(data_length[index])
+        value = (
+            data[index, ..., :length].detach().float().cpu()
+            if not data.is_complex()
+            else data[index, ..., :length].detach().cpu()
+        )
+        if value.ndim == 3:
+            value = value[0]
+        if value.is_complex():
+            value = value.abs().clamp_min(1e-8).log()
+        if value.ndim != 2:
+            raise ValueError("Expected a two-dimensional spectrogram to plot")
+        image = plot_spectrogram(value, name=name)
+        self.writer.add_image(name, image)

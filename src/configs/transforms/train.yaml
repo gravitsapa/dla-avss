@@ -1,0 +1,4 @@
+defaults:
+  - instance_transforms: train
+  - batch_transforms: train
+  - _self_
