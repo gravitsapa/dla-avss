@@ -16,6 +16,7 @@ class HTDemucs(nn.Module):
         sources: list[str],
         audio_channels: int = 1,
         channels: int = 48,
+        dropout: float = 0.2,
     ) -> None:
         super().__init__()
         self.sources: list[str] = list(sources)
@@ -75,14 +76,24 @@ class HTDemucs(nn.Module):
             self.nfft // 2 // 4, channels, scale=self.emb_scale
         )
 
+        self.dropout_z: nn.Dropout = nn.Dropout(dropout)
+        self.dropout_t: nn.Dropout = nn.Dropout(dropout)
         self.crosstransformer: CrossTransformerEncoder = CrossTransformerEncoder(
-            dim=chin
+            dim=chin, dropout=dropout
         )
-        self.visual_encoder: ViTEncoder = ViTEncoder()
-        self.visual_before_z: AudioVisualAttention = AudioVisualAttention(dim=chin)
-        self.visual_before_t: AudioVisualAttention = AudioVisualAttention(dim=chin)
-        self.visual_after_z: AudioVisualAttention = AudioVisualAttention(dim=chin)
-        self.visual_after_t: AudioVisualAttention = AudioVisualAttention(dim=chin)
+        self.visual_encoder: ViTEncoder = ViTEncoder(dropout=dropout)
+        self.visual_before_z: AudioVisualAttention = AudioVisualAttention(
+            dim=chin, dropout=dropout
+        )
+        self.visual_before_t: AudioVisualAttention = AudioVisualAttention(
+            dim=chin, dropout=dropout
+        )
+        self.visual_after_z: AudioVisualAttention = AudioVisualAttention(
+            dim=chin, dropout=dropout
+        )
+        self.visual_after_t: AudioVisualAttention = AudioVisualAttention(
+            dim=chin, dropout=dropout
+        )
 
     def _spec(self, x: Tensor) -> Tensor:
         length: int = x.shape[-1]
@@ -140,6 +151,9 @@ class HTDemucs(nn.Module):
                 embedding: Tensor = self.freq_emb(positions)
                 x = x + self.freq_emb_scale * embedding.T[None, :, :, None]
             saved.append(x)
+
+        x = self.dropout_z(x)
+        xt = self.dropout_t(xt)
 
         video1: Tensor = self.visual_encoder(mouth1)
         video2: Tensor = self.visual_encoder(mouth2)

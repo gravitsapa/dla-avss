@@ -3,7 +3,9 @@ from torch.nn import functional as F
 
 
 class AudioVisualAttention(nn.Module):
-    def __init__(self, dim: int = 384, num_heads: int = 8) -> None:
+    def __init__(
+        self, dim: int = 384, num_heads: int = 8, dropout: float = 0.2
+    ) -> None:
         super().__init__()
         self.num_heads: int = num_heads
         self.head_dim: int = dim // num_heads
@@ -13,6 +15,7 @@ class AudioVisualAttention(nn.Module):
         self.k_proj: nn.Linear = nn.Linear(dim, dim)
         self.v_proj: nn.Linear = nn.Linear(dim, dim)
         self.out_proj: nn.Linear = nn.Linear(dim, dim)
+        self.output_dropout: nn.Dropout = nn.Dropout(dropout)
 
     def _split_heads(self, x: Tensor) -> Tensor:
         batch, tokens, _ = x.shape
@@ -32,5 +35,5 @@ class AudioVisualAttention(nn.Module):
         query: Tensor = self._split_heads(self.q_proj(self.norm_audio(audio)))
         update1: Tensor = self._attend(query, video1)
         update2: Tensor = self._attend(query, video2)
-        audio = audio + (update1 + update2)
+        audio = audio + self.output_dropout(update1 + update2)
         return audio.transpose(1, 2).reshape(original_shape)
