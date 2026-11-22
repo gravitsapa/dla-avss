@@ -15,7 +15,7 @@ class HTDemucs(nn.Module):
         self,
         sources: list[str],
         audio_channels: int = 1,
-        channels: int = 48,
+        channels: int = 32,
         dropout: float = 0.2,
     ) -> None:
         super().__init__()
@@ -79,9 +79,11 @@ class HTDemucs(nn.Module):
         self.dropout_z: nn.Dropout = nn.Dropout(dropout)
         self.dropout_t: nn.Dropout = nn.Dropout(dropout)
         self.crosstransformer: CrossTransformerEncoder = CrossTransformerEncoder(
-            dim=chin, dropout=dropout
+            dim=chin, num_layers=3, hidden_scale=2.0, dropout=dropout
         )
-        self.visual_encoder: ViTEncoder = ViTEncoder(dropout=dropout)
+        self.visual_encoder: ViTEncoder = ViTEncoder(
+            dim=chin // 4, dropout=dropout
+        )
         self.visual_before_z: AudioVisualAttention = AudioVisualAttention(
             dim=chin, dropout=dropout
         )

@@ -59,18 +59,19 @@ class _ViTStage(nn.Module):
 class ViTEncoder(nn.Module):
     pos_embedding: Tensor
 
-    def __init__(self, dropout: float = 0.2) -> None:
+    def __init__(self, dropout: float = 0.2, dim: int = 64) -> None:
         super().__init__()
-        self.patch_embed: nn.Conv2d = nn.Conv2d(1, 96, kernel_size=16, stride=16)
-        spatial_pos: Tensor = create_2d_sin_embedding(96, 6, 6).permute(0, 2, 3, 1)
-        temporal_pos: Tensor = create_sin_embedding(50, 96).reshape(1, 50, 1, 1, 96)
+        self.dim: int = dim
+        self.patch_embed: nn.Conv2d = nn.Conv2d(1, dim, kernel_size=16, stride=16)
+        spatial_pos: Tensor = create_2d_sin_embedding(dim, 6, 6).permute(0, 2, 3, 1)
+        temporal_pos: Tensor = create_sin_embedding(50, dim).reshape(1, 50, 1, 1, dim)
         self.register_buffer(
             "pos_embedding",
             spatial_pos.unsqueeze(1) + temporal_pos,
             persistent=False,
         )
         self.stages: nn.Sequential = nn.Sequential(
-            _ViTStage(96, dropout), _ViTStage(192, dropout)
+            _ViTStage(dim, dropout), _ViTStage(2 * dim, dropout)
         )
 
     def forward(self, mouths: Tensor) -> Tensor:
@@ -78,7 +79,7 @@ class ViTEncoder(nn.Module):
         x: Tensor = mouths.reshape(batch * 50, 1, 96, 96)
         x = x.float() / 255.0
         x = self.patch_embed(x)
-        x = x.reshape(batch, 50, 96, 6, 6).permute(0, 1, 3, 4, 2)
+        x = x.reshape(batch, 50, self.dim, 6, 6).permute(0, 1, 3, 4, 2)
         x = x + self.pos_embedding.to(dtype=x.dtype)
         x = self.stages(x)
         return x.flatten(1, 3)
