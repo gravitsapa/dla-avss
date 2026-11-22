@@ -127,7 +127,9 @@ class HTDemucs(nn.Module):
         out = out.permute(0, 1, 2, 4, 5, 3).contiguous()
         return torch.view_as_complex(out)
 
-    def forward(self, mix: Tensor, mouth1: Tensor, mouth2: Tensor) -> Tensor:
+    def forward(
+        self, mix: Tensor, mouth1: Tensor, mouth2: Tensor, **batch: object
+    ) -> dict[str, Tensor]:
         length: int = mix.shape[-1]
         x: Tensor = self._magnitude(self._spec(mix))
         batch, channels, freqs, frames = x.shape

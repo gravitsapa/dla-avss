@@ -1,0 +1,22 @@
+defaults:
+  - htdemucs
+  - _self_
+
+model:
+  dropout: 0.2
+
+datasets:
+  train:
+    load_mouths: true
+  val:
+    load_mouths: true
+
+writer:
+  run_name: htdemucs-vit-300epochs
+
+lr_scheduler:
+  T_max: 300000
+
+trainer:
+  n_epochs: 300
+  device_tensors: [mix, mouth1, mouth2, s1, s2]
