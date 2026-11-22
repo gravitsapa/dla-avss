@@ -3,11 +3,40 @@ defaults:
   - _self_
 
 model:
-  dropout: 0.2
+  dropout: 0.1
 
 datasets:
   train:
     load_mouths: true
+    rebuild_mix: true
+    instance_transforms:
+      s1: &source_transforms
+        _target_: torch.nn.Sequential
+        _args_:
+          - _target_: src.transforms.AddReverb
+            sample_rate: ${sample_rate}
+            room_size_min: 0.1
+            room_size_max: 0.4
+            damping_min: 0.2
+            damping_max: 0.6
+            wet_level_min: 0.02
+            wet_level_max: 0.1
+            dry_level_min: 0.5
+            dry_level_max: 0.5
+            width_min: 1.0
+            width_max: 1.0
+          - _target_: src.transforms.Gain
+            min_gain_in_db: -6.0
+            max_gain_in_db: 6.0
+            p: 0.5
+          - _target_: src.transforms.AddColoredNoise
+            sample_rate: ${sample_rate}
+            min_snr_in_db: 20.0
+            max_snr_in_db: 35.0
+            min_f_decay: -1.0
+            max_f_decay: 1.0
+            p: 0.5
+      s2: *source_transforms
   val:
     load_mouths: true
 

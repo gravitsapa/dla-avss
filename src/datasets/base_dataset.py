@@ -32,6 +32,7 @@ class BaseDataset(Dataset, ABC):
         instance_transforms: Optional[dict[str, Transform]] = None,
         use_index: bool = True,
         load_mouths: bool = True,
+        rebuild_mix: bool = False,
     ):
         self.audio_dir = Path(audio_dir).resolve()
         self.mouths_dir = Path(mouths_dir).resolve()
@@ -39,6 +40,7 @@ class BaseDataset(Dataset, ABC):
         self.target_sr = target_sr
         self.use_index = use_index
         self.load_mouths = load_mouths
+        self.rebuild_mix: bool = rebuild_mix
         self.index_path = self.audio_dir / "index.json"
         index = self._create_of_load_index()
 
@@ -169,10 +171,6 @@ class BaseDataset(Dataset, ABC):
         sample["mix"] = sample["mix_original"].detach().clone()
         sample = self._preprocess_data(sample, "mix")
 
-        if has_spectrogram:
-            sample["mix_spectrogram"] = self._get_spectrogram(sample["mix"])
-            sample = self._preprocess_data(sample, "mix_spectrogram")
-
         if self.load_mouths:
             sample["mouth1"] = self._load_mouth(data_dict["mouth1_path"])
             sample["mouth2"] = self._load_mouth(data_dict["mouth2_path"])
@@ -190,6 +188,13 @@ class BaseDataset(Dataset, ABC):
                         sample[f"s{speaker}"]
                     )
                     sample = self._preprocess_data(sample, f"s{speaker}_spectrogram")
+
+            if self.rebuild_mix:
+                sample["mix"] = sample["s1"] + sample["s2"]
+
+        if has_spectrogram:
+            sample["mix_spectrogram"] = self._get_spectrogram(sample["mix"])
+            sample = self._preprocess_data(sample, "mix_spectrogram")
 
         return sample
 

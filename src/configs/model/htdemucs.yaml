@@ -1,4 +1,5 @@
 _target_: src.model.htdemucs.model.HTDemucs
 sources: [s1, s2]
 audio_channels: 1
-channels: 32
+channels: 16
+dconv_comp: 4

@@ -17,6 +17,7 @@ class HTDemucs(nn.Module):
         audio_channels: int = 1,
         channels: int = 32,
         dropout: float = 0.2,
+        dconv_comp: int = 8,
     ) -> None:
         super().__init__()
         self.sources: list[str] = list(sources)
@@ -38,7 +39,7 @@ class HTDemucs(nn.Module):
                 chin,
                 chout,
                 freq=freq,
-                dconv_comp=8,
+                dconv_comp=dconv_comp,
                 dconv_init=1e-3,
             )
 
@@ -48,7 +49,7 @@ class HTDemucs(nn.Module):
                 chout,
                 freq=freq,
                 last=last,
-                dconv_comp=8,
+                dconv_comp=dconv_comp,
                 dconv_init=1e-3,
             )
 
