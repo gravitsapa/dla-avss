@@ -55,9 +55,12 @@ def main(config):
             metrics[metric_type].append(metric)
 
     # build optimizer, learning rate scheduler
-    trainable_params = filter(lambda p: p.requires_grad, model.parameters())
+    trainable_params: list[torch.nn.Parameter] = [
+        parameter
+        for name, parameter in model.named_parameters()
+        if parameter.requires_grad and not name.startswith("denoiser.")
+    ]
     optimizer = instantiate(config.optimizer, params=trainable_params)
-    lr_scheduler = instantiate(config.lr_scheduler, optimizer=optimizer)
 
     # epoch_len = number of iterations for iteration-based training
     # epoch_len = None or len(dataloader) for epoch-based training
@@ -68,7 +71,7 @@ def main(config):
         criterion=loss_function,
         metrics=metrics,
         optimizer=optimizer,
-        lr_scheduler=lr_scheduler,
+        lr_scheduler=None,
         config=config,
         device=device,
         dataloaders=dataloaders,

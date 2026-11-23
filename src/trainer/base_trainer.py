@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pandas as pd
 import torch
+from hydra.utils import instantiate
 from numpy import inf
 from torch.nn.utils import clip_grad_norm_
 from tqdm.auto import tqdm
@@ -141,12 +142,29 @@ class BaseTrainer:
             ROOT_PATH / config.trainer.save_dir / config.writer.run_name
         )
 
-        if config.trainer.get("resume_from") is not None:
-            resume_path = self.checkpoint_dir / config.trainer.resume_from
-            self._resume_checkpoint(resume_path)
+        resume_from: str | None = config.trainer.get("resume_from")
+        from_pretrained: str | None = config.trainer.get("from_pretrained")
 
-        if config.trainer.get("from_pretrained") is not None:
-            self._from_pretrained(config.trainer.get("from_pretrained"))
+        if resume_from is None and from_pretrained is not None:
+            self._from_pretrained(from_pretrained)
+
+        denoiser: torch.nn.Module | None = getattr(self.model, "denoiser", None)
+        if denoiser is not None:
+            denoiser_params: list[torch.nn.Parameter] = [
+                parameter
+                for parameter in denoiser.parameters()
+                if parameter.requires_grad
+            ]
+            self.optimizer.add_param_group({"params": denoiser_params})
+
+        if self.lr_scheduler is None:
+            self.lr_scheduler = instantiate(
+                config.lr_scheduler, optimizer=self.optimizer
+            )
+
+        if resume_from is not None:
+            resume_path = self.checkpoint_dir / resume_from
+            self._resume_checkpoint(resume_path)
 
     def _monitor_performance(self, logs, not_improved_count):
         """
@@ -405,10 +423,18 @@ class BaseTrainer:
             print(f"Loading model weights from: {pretrained_path} ...")
         checkpoint = torch.load(pretrained_path, self.device, weights_only=False)
 
-        if checkpoint.get("state_dict") is not None:
-            self.model.load_state_dict(checkpoint["state_dict"])
-        else:
-            self.model.load_state_dict(checkpoint)
+        state_dict: dict[str, torch.Tensor] = checkpoint.get("state_dict", checkpoint)
+        denoiser: torch.nn.Module | None = getattr(self.model, "denoiser", None)
+        initialize_denoiser: bool = denoiser is not None and not any(
+            name.startswith("denoiser.") for name in state_dict
+        )
+        if initialize_denoiser:
+            denoiser_state: dict[str, torch.Tensor] = {
+                f"denoiser.{name}": value
+                for name, value in denoiser.state_dict().items()
+            }
+            state_dict = state_dict | denoiser_state
+        self.model.load_state_dict(state_dict)
 
         if self.config.trainer.get("load_pretrained_optimizer", False):
             group_options: list[dict[str, object]] = [
@@ -417,7 +443,10 @@ class BaseTrainer:
             ]
             self.optimizer.load_state_dict(checkpoint["optimizer"])
             for group, options in zip(self.optimizer.param_groups, group_options):
+                parameters = group["params"]
+                group.clear()
                 group.update(options)
+                group["params"] = parameters
 
     @torch.no_grad()
     def log_audio(self, audio, audio_length, sample_rate, name, index=0):
