@@ -4,6 +4,7 @@ from torch.nn import functional as F
 
 from ._model_helpers import ScaledEmbedding, ispectro, spectro
 from .decoder import Decoder
+from .denoiser import GRUDenoiser
 from .encoder import Encoder
 from .transformer import CrossTransformerEncoder
 from .visual_part.audio_visual_attention import AudioVisualAttention
@@ -18,6 +19,7 @@ class HTDemucs(nn.Module):
         channels: int = 32,
         dropout: float = 0.2,
         dconv_comp: int = 8,
+        denoiser: GRUDenoiser | None = None,
     ) -> None:
         super().__init__()
         self.sources: list[str] = list(sources)
@@ -97,6 +99,7 @@ class HTDemucs(nn.Module):
         self.visual_after_t: AudioVisualAttention = AudioVisualAttention(
             dim=chin, dropout=dropout
         )
+        self.denoiser: GRUDenoiser | None = denoiser
 
     def _spec(self, x: Tensor) -> Tensor:
         length: int = x.shape[-1]
@@ -181,6 +184,8 @@ class HTDemucs(nn.Module):
         xt = xt.reshape(batch, sources, self.audio_channels, length)
         xt = xt * std_t[:, None] + mean_t[:, None]
         prediction: Tensor = x + xt
+        if self.denoiser is not None:
+            prediction = self.denoiser(prediction)
         return {
             "prediction1": prediction[:, 0],
             "prediction2": prediction[:, 1],
