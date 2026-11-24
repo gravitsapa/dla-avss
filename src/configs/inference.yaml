@@ -36,6 +36,7 @@ trainer:
   device_tensors: [mix, mouth1, mouth2, s1, s2]
   from_pretrained: ???
   load_pretrained_optimizer: false
+  clip_predictions: true
   save_predictions: true
   save_dir: saved/inference
   override: false

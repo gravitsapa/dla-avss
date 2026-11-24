@@ -77,8 +77,9 @@ class Inferencer(BaseTrainer):
         metric_funcs = self.metrics["inference"]
 
         outputs = self.model(**batch)
-        outputs["prediction1"] = torch.clip(outputs["prediction1"], -1, 1)
-        outputs["prediction2"] = torch.clip(outputs["prediction2"], -1, 1)
+        if self.cfg_trainer.get("clip_predictions", True):
+            outputs["prediction1"] = torch.clip(outputs["prediction1"], -1, 1)
+            outputs["prediction2"] = torch.clip(outputs["prediction2"], -1, 1)
         batch.update(outputs)
 
         for met in metric_funcs:
