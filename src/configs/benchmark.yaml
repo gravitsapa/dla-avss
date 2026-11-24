@@ -1,0 +1,15 @@
+defaults:
+  - inference
+  - _self_
+
+experiment_name: htdemucs-vit-benchmark
+
+dataloader:
+  batch_size: 1
+
+trainer:
+  save_predictions: false
+  device_tensors: [mix, mouth1, mouth2]
+
+benchmark:
+  warmup_steps: 10

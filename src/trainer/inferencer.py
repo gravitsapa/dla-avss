@@ -50,6 +50,8 @@ class Inferencer(BaseTrainer):
         )
 
         if not skip_model_load:
+            if self.cfg_trainer.get("load_pretrained_optimizer", False):
+                raise ValueError("Benchmark does not load optimizer state")
             self._from_pretrained(config.trainer.get("from_pretrained"))
 
     def run_inference(self):
