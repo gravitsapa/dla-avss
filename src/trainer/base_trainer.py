@@ -1,14 +1,19 @@
+import logging
 from pathlib import Path
+from typing import Callable, Iterable, Optional
 
 import pandas as pd
 import torch
 from hydra.utils import instantiate
 from numpy import inf
+from omegaconf.dictconfig import DictConfig
 from torch.nn.utils import clip_grad_norm_
 from tqdm.auto import tqdm
 
 from src.datasets.data_utils import inf_loop
+from src.logger.cometml import CometMLWriter
 from src.logger.utils import plot_spectrogram
+from src.metrics.base_metric import BaseMetric
 from src.metrics.tracker import MetricTracker
 from src.utils.io_utils import ROOT_PATH
 
@@ -20,19 +25,19 @@ class BaseTrainer:
 
     def __init__(
         self,
-        model,
-        criterion,
-        metrics,
-        optimizer,
-        lr_scheduler,
-        config,
-        device,
-        dataloaders,
-        logger,
-        writer,
-        batch_transforms,
-        epoch_len=None,
-        skip_oom=True,
+        model: torch.nn.Module,
+        criterion: torch.nn.Module,
+        metrics: dict[str, Iterable[BaseMetric]],
+        optimizer: torch.optim.Optimizer,
+        lr_scheduler: Optional[torch.optim.lr_scheduler.LRScheduler],
+        config: DictConfig,
+        device: torch.device | str,
+        dataloaders: dict[str, torch.utils.data.DataLoader],
+        logger: logging.Logger,
+        writer: CometMLWriter,
+        batch_transforms: dict[str, Callable],
+        epoch_len: Optional[int] = None,
+        skip_oom: bool = True,
     ):
         """
         Args:
@@ -230,7 +235,8 @@ class BaseTrainer:
                 the dataloader with some of the tensors on the device.
         """
         for tensor_for_device in self.cfg_trainer.device_tensors:
-            batch[tensor_for_device] = batch[tensor_for_device].to(self.device)
+            if tensor_for_device in batch:
+                batch[tensor_for_device] = batch[tensor_for_device].to(self.device)
         return batch
 
     def transform_batch(self, batch):
@@ -417,10 +423,8 @@ class BaseTrainer:
             pretrained_path (str): path to the model state dict.
         """
         pretrained_path = str(pretrained_path)
-        if hasattr(self, "logger"):  # to support both trainer and inferencer
-            self.logger.info(f"Loading model weights from: {pretrained_path} ...")
-        else:
-            print(f"Loading model weights from: {pretrained_path} ...")
+        self.logger.info(f"Loading model weights from: {pretrained_path} ...")
+
         checkpoint = torch.load(pretrained_path, self.device, weights_only=False)
 
         state_dict: dict[str, torch.Tensor] = checkpoint.get("state_dict", checkpoint)

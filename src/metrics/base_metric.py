@@ -19,3 +19,6 @@ class BaseMetric(ABC):
 
     def inference_only(self) -> bool:
         return False
+
+    def needs_ground_true(self) -> bool:
+        return True

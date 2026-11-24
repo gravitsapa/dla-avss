@@ -160,3 +160,27 @@ def setup_saving_and_logging(config):
     logger.setLevel(logging.DEBUG)
 
     return logger
+
+
+def setup_saving_and_logging_inference(config):
+    save_dir = ROOT_PATH / config.trainer.save_dir / config.experiment_name
+
+    if save_dir.exists():
+        if config.trainer.override:
+            print(f"Overriding save directory '{save_dir}'...")
+            shutil.rmtree(str(save_dir))
+        elif not config.trainer.override:
+            raise ValueError(
+                "Save directory exists. Change the name or set override=True"
+            )
+
+    save_dir.mkdir(parents=True, exist_ok=True)
+    setup_logging(save_dir)
+    logger = logging.getLogger("inference")
+    logger.setLevel(logging.DEBUG)
+
+    config_path = save_dir / "config.yaml"
+    OmegaConf.save(config=config, f=config_path, resolve=True)
+    log_git_commit_and_patch(save_dir)
+
+    return logger, save_dir

@@ -1,0 +1,41 @@
+defaults:
+  - model: htdemucs
+  - metrics: train
+  - dataloader: train
+  - transforms: train
+  - _self_
+
+experiment_name: htdemucs-vit-inference
+dataset_dir: data/dla_dataset
+sample_rate: 16000
+split: test
+
+model:
+  dropout: 0.1
+
+datasets:
+  inference:
+    _target_: src.datasets.custom_dataset.DlaDataset
+    dataset_dir: ${dataset_dir}
+    split: ${split}
+    target_sr: ${sample_rate}
+    shuffle_index: false
+    use_index: true
+    load_mouths: true
+    rebuild_mix: false
+    instance_transforms: null
+
+dataloader:
+  batch_size: 2
+  num_workers: 0
+  pin_memory: false
+
+trainer:
+  seed: 1
+  device: auto
+  device_tensors: [mix, mouth1, mouth2, s1, s2]
+  from_pretrained: ???
+  load_pretrained_optimizer: false
+  save_predictions: true
+  save_dir: saved/inference
+  override: false

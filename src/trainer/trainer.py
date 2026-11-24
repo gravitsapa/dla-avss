@@ -84,7 +84,6 @@ class Trainer(BaseTrainer):
                 batch = self.process_batch(
                     batch,
                     metrics=self.train_metrics,
-                    now_is_eval=False,
                 )
             except torch.cuda.OutOfMemoryError as e:
                 if self.skip_oom:
@@ -125,7 +124,9 @@ class Trainer(BaseTrainer):
         if epoch % self.eval_period == 0:
             for part, dataloader in self.evaluation_dataloaders.items():
                 val_logs = self._evaluation_epoch(epoch, part, dataloader)
-                logs.update(**{f"{part}_{name}": value for name, value in val_logs.items()})
+                logs.update(
+                    **{f"{part}_{name}": value for name, value in val_logs.items()}
+                )
 
         return logs
 
@@ -154,7 +155,6 @@ class Trainer(BaseTrainer):
                 batch = self.process_batch(
                     batch,
                     metrics=self.evaluation_metrics,
-                    now_is_eval=True,
                 )
             self.writer.set_step(epoch * self.epoch_len, part)
             self._log_scalars(self.evaluation_metrics)
@@ -171,28 +171,9 @@ class Trainer(BaseTrainer):
         self,
         batch: dict,
         metrics: MetricTracker,
-        now_is_eval: bool,
     ) -> dict:
-        """
-        Run batch through the model, compute metrics, compute loss,
-        and do training step (during training stage).
-
-        The function expects that criterion aggregates all losses
-        (if there are many) into a single one defined in the 'loss' key.
-
-        Args:
-            batch (dict): dict-based batch containing the data from
-                the dataloader.
-            metrics (MetricTracker): MetricTracker object that computes
-                and aggregates the metrics. The metrics depend on the type of
-                the partition (train or inference).
-        Returns:
-            batch (dict): dict-based batch containing the data from
-                the dataloader (possibly transformed via batch transform),
-                model outputs, and losses.
-        """
         batch = self.move_batch_to_device(batch)
-        batch = self.transform_batch(batch)  # transform batch on device -- faster
+        batch = self.transform_batch(batch)
 
         batch_size = len(batch["mix"])
 
