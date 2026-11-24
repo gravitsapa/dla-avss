@@ -8,6 +8,7 @@ from hydra.utils import instantiate
 from omegaconf import OmegaConf
 
 from src.datasets.data_utils import get_dataloaders
+from src.logger import CometMLWriter
 from src.trainer import Inferencer
 from src.utils.init_utils import set_random_seed, setup_saving_and_logging_inference
 from src.utils.io_utils import ROOT_PATH
@@ -72,6 +73,17 @@ def main(config):
     logs = inferencer.run_inference()
     with (save_dir / "metrics.json").open("w", encoding="utf-8") as file:
         json.dump(logs, file, ensure_ascii=False, indent=2)
+
+    if config.get("writer") is not None:
+        writer: CometMLWriter = instantiate(
+            config.writer, logger, OmegaConf.to_container(config, resolve=True)
+        )
+        try:
+            for part, part_logs in logs.items():
+                writer.set_step(0, mode=part)
+                writer.add_scalars(part_logs)
+        finally:
+            writer.exp.end()
 
 
 if __name__ == "__main__":
