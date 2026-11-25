@@ -1,5 +1,6 @@
 defaults:
   - model: htdemucs
+  - writer: cometml
   - metrics: train
   - dataloader: train
   - transforms: train
@@ -8,10 +9,12 @@ defaults:
 experiment_name: htdemucs-vit-inference
 dataset_dir: data/dla_dataset
 sample_rate: 16000
-split: test
+split: val
 
 model:
   dropout: 0.1
+  denoiser:
+    _target_: src.model.htdemucs.denoiser.GRUDenoiser
 
 datasets:
   inference:
@@ -34,7 +37,7 @@ trainer:
   seed: 1
   device: auto
   device_tensors: [mix, mouth1, mouth2, s1, s2]
-  from_pretrained: ???
+  from_pretrained: saved/htdemucs-vit-posttrain-300epochs/model_best.pth
   load_pretrained_optimizer: false
   clip_predictions: true
   save_predictions: true

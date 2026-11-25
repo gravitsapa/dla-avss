@@ -4,7 +4,7 @@ inference:
   - _target_: src.metrics.SI_SNRi
   - _target_: src.metrics.SDRi
     filter_length: 512
-    zero_mean: false
+    zero_mean: true
   - _target_: src.metrics.PESQ
     sample_rate: ${sample_rate}
     mode: wb
