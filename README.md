@@ -105,6 +105,10 @@ python benchmark.py --config-name benchmark dataset_dir="data/dla_dataset" split
 
 Репозиторий основан на [шаблоне проекта PyTorch](https://github.com/Blinorot/pytorch_project_template).
 
+## Generative AI Disclosure
+
+Генеративный ИИ не был использован.
+
 ## Лицензия
 
 Проект распространяется по лицензии [MIT](LICENSE).
