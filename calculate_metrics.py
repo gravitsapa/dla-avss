@@ -9,11 +9,18 @@ from src.metrics import PESQ, STOI, SDRi, SI_SNRi
 from src.metrics.tracker import MetricTracker
 
 
-def calculate_metrics(mix_dir: Path, predictions_dir: Path) -> dict:
+def calculate_metrics(
+    mix_dir: Path,
+    predictions_dir: Path,
+    s1_dir: Path | None = None,
+    s2_dir: Path | None = None,
+) -> dict:
+    s1_dir = s1_dir if s1_dir is not None else mix_dir.parent / "s1"
+    s2_dir = s2_dir if s2_dir is not None else mix_dir.parent / "s2"
     for directory in (
         mix_dir,
-        mix_dir.parent / "s1",
-        mix_dir.parent / "s2",
+        s1_dir,
+        s2_dir,
         predictions_dir / "s1_predictions",
         predictions_dir / "s2_predictions",
     ):
@@ -31,8 +38,8 @@ def calculate_metrics(mix_dir: Path, predictions_dir: Path) -> dict:
         for mix_path in tqdm(mixes, desc="Metrics"):
             paths = {
                 "mix": mix_path,
-                "s1": mix_dir.parent / "s1" / mix_path.name,
-                "s2": mix_dir.parent / "s2" / mix_path.name,
+                "s1": s1_dir / mix_path.name,
+                "s2": s2_dir / mix_path.name,
                 "prediction1": predictions_dir
                 / "s1_predictions"
                 / f"{mix_path.stem}.wav",
@@ -78,8 +85,12 @@ def main():
     parser = argparse.ArgumentParser(description="Evaluate saved AVSS predictions")
     parser.add_argument("--mix-dir", type=Path, required=True)
     parser.add_argument("--predictions-dir", type=Path, required=True)
+    parser.add_argument("--s1-dir", type=Path)
+    parser.add_argument("--s2-dir", type=Path)
     args = parser.parse_args()
-    for name, value in calculate_metrics(args.mix_dir, args.predictions_dir).items():
+    for name, value in calculate_metrics(
+        args.mix_dir, args.predictions_dir, args.s1_dir, args.s2_dir
+    ).items():
         print(f"{name}: {value:.6f}")
 
 

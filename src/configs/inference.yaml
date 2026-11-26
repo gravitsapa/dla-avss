@@ -2,6 +2,7 @@ defaults:
   - model: htdemucs
   - writer: cometml
   - metrics: train
+  - datasets: inference
   - dataloader: train
   - transforms: train
   - _self_
@@ -16,18 +17,6 @@ model:
   denoiser:
     _target_: src.model.htdemucs.denoiser.GRUDenoiser
 
-datasets:
-  inference:
-    _target_: src.datasets.custom_dataset.DlaDataset
-    dataset_dir: ${dataset_dir}
-    split: ${split}
-    target_sr: ${sample_rate}
-    shuffle_index: false
-    use_index: true
-    load_mouths: true
-    rebuild_mix: false
-    instance_transforms: null
-
 dataloader:
   batch_size: 2
   num_workers: 0
@@ -37,7 +26,7 @@ trainer:
   seed: 1
   device: auto
   device_tensors: [mix, mouth1, mouth2, s1, s2]
-  from_pretrained: saved/htdemucs-vit-posttrain-300epochs/model_best.pth
+  from_pretrained: saved/model_best.pth
   load_pretrained_optimizer: false
   clip_predictions: true
   save_predictions: true

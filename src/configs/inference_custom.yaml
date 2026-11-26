@@ -1,0 +1,4 @@
+defaults:
+  - inference
+  - override datasets: custom
+  - _self_
