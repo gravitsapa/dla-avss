@@ -16,13 +16,14 @@ def download_file(url, output):
     temporary.replace(output)
     return output
 
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--checkpoint-url",
         default="https://drive.google.com/uc?id=1Gr4i77byb7tiMN_VfTuShwQt56HfQG4R",
     )
-    parser.add_argument("--output", type=Path, default=Path("saved/model.pth"))
+    parser.add_argument("--output", type=Path, default=Path("saved/model_best.pth"))
 
     args = parser.parse_args()
 
