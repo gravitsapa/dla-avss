@@ -1,0 +1,14 @@
+defaults:
+  - htdemucs_vit_posttrain
+  - _self_
+
+model:
+  denoiser:
+    _target_: src.model.htdemucs.denoiser.GRUDenoiser
+
+writer:
+  run_name: htdemucs-vit-denoiser-300epochs
+
+trainer:
+  from_pretrained: saved/htdemucs-vit-posttrain-300epochs/model_best.pth
+  seed: 69

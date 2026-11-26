@@ -1,0 +1,97 @@
+defaults:
+  - model: htdemucs
+  - writer: cometml
+  - metrics: train
+  - datasets: htdemucs
+  - dataloader: train
+  - transforms: train
+  - _self_
+
+dataset_dir: data/dla_dataset
+sample_rate: 16000
+
+model:
+  channels: 16
+  dconv_comp: 4
+  dropout: 0.1
+
+datasets:
+  train:
+    load_mouths: true
+    rebuild_mix: true
+    instance_transforms:
+      s1: &source_transforms
+        _target_: torch.nn.Sequential
+        _args_:
+          - _target_: src.transforms.AddReverb
+            sample_rate: ${sample_rate}
+            room_size_min: 0.2
+            room_size_max: 0.6
+            damping_min: 0.2
+            damping_max: 0.6
+            wet_level_min: 0.05
+            wet_level_max: 0.2
+            dry_level_min: 0.5
+            dry_level_max: 0.5
+            width_min: 1.0
+            width_max: 1.0
+          - _target_: src.transforms.Gain
+            min_gain_in_db: -9.0
+            max_gain_in_db: 9.0
+            p: 0.8
+          - _target_: src.transforms.AddColoredNoise
+            sample_rate: ${sample_rate}
+            min_snr_in_db: 10.0
+            max_snr_in_db: 30.0
+            min_f_decay: -2.0
+            max_f_decay: 2.0
+            p: 0.8
+      s2: *source_transforms
+  val:
+    load_mouths: true
+
+dataloader:
+  batch_size: 20
+  num_workers: 8
+  pin_memory: true
+
+writer:
+  run_name: htdemucs-vit-posttrain-300epochs
+
+optimizer:
+  _target_: torch.optim.AdamW
+  lr: 0.0003
+  weight_decay: 0.01
+
+lr_scheduler:
+  _target_: transformers.optimization.get_cosine_with_min_lr_schedule_with_warmup
+  num_warmup_steps: 15000
+  num_training_steps: 300000
+  min_lr: 0.00001
+
+loss_function:
+  _target_: src.loss.SI_SNR
+
+metrics:
+  inference:
+    - _target_: src.metrics.SI_SNRi
+
+trainer:
+  log_step: 10
+  log_audio_keys: [mix, s1, s2, prediction1, prediction2]
+  n_epochs: 300
+  eval_period: 5
+  epoch_len: null
+  device_tensors: [mix, mouth1, mouth2, s1, s2]
+  resume_from: null
+  from_pretrained: saved/htdemucs-vit-300epochs/model_best.pth
+  load_pretrained_optimizer: true
+  device: cuda
+  override: false
+  monitor: "max val_SI_SNRi"
+  save_period: 5
+  early_stop: 0
+  max_grad_norm: 5.0
+  skip_oom: false
+  save_dir: saved
+  seed: 67
