@@ -77,6 +77,11 @@ def log_git_commit_and_patch(save_dir):
     Args:
         save_dir (Path): directory to save patch and commit in
     """
+    if shutil.which("git") is None:
+        logging.getLogger(__name__).warning(
+            "Git not found: skip commit and patch saving."
+        )
+        return
     print("Logging git commit and patch...")
     commit_path = save_dir / "git_commit.txt"
     patch_path = save_dir / "git_diff.patch"
