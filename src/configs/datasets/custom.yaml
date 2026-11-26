@@ -1,5 +1,5 @@
 inference:
-  _target_: src.datasets.custom_dataset.CustomDataset
+  _target_: src.datasets.custom_dataset.CustomDirDataset
   dataset_dir: ${dataset_dir}
   target_sr: ${sample_rate}
   shuffle_index: false

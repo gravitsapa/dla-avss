@@ -1,1 +1,1 @@
-from src.datasets.custom_dataset import CustomDataset, DlaDataset
+from src.datasets.custom_dataset import CustomDirDataset, DlaDataset

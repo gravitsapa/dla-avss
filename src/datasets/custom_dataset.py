@@ -5,7 +5,7 @@ from src.datasets.base_dataset import BaseDataset
 from src.transforms.common import Transform
 
 
-class CustomDataset(BaseDataset):
+class CustomDirDataset(BaseDataset):
     def __init__(
         self,
         dataset_dir: str | Path,
