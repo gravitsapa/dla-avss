@@ -1,9 +1,19 @@
 # AVSS
 
-Модель HTDemucs с визуальным энкодером ViT разделения смеси двух голосов по аудио и видео движений губ.
+Модель HTDemucs с визуальным энкодером ViT для разделения смеси двух голосов по аудио и видео движений губ.
 
 Демо-ноутбук:
 [demo.ipynb](demo.ipynb)
+
+Запуски в Comet:
+
+- [Только аудио, без аугментаций](https://www.comet.com/roman-agarev/avss/vjlh39apnffefexqu32ck87sw78u49bx).
+- [Аудио и видео, без аугментаций](https://www.comet.com/roman-agarev/avss/dx78v2y5h6cqowz5s8mzli86r8vnfvk1).
+- [Аудио и видео: базовое обучение с лёгкими аугментациями](https://www.comet.com/roman-agarev/avss/jec0mxof6yj9rsncmu4nj0gsjj6jwvu4).
+- [Дообучение с усиленными аугментациями](https://www.comet.com/roman-agarev/avss/54sw48ra7mhvip040q2kk4fhnv3cvhy9).
+- [Дообучение с GRU и усиленными аугментациями](https://www.comet.com/roman-agarev/avss/je1ea556lveuzlado4iwvsmusjs5fx0s).
+- [Инференс на отложенной выборке](https://www.comet.com/roman-agarev/avss/c7415af870354392a756d97bd51078e2).
+- [Бенчмарк на 100 тестовых примерах, Tesla T4](https://www.comet.com/roman-agarev/avss/8a0efa92de6c4da0bdb657ef7fa79360).
 
 ## Установка
 
@@ -36,6 +46,20 @@ python train.py --config-name htdemucs_vit dataset_dir="data/dla_dataset"
 ```
 
 Обучение использует Comet: предварительно настройте авторизацию, например переменную окружения `COMET_API_KEY`.
+
+### Воспроизведение обучения нашего решения
+
+```bash
+python train.py --config-name htdemucs_vit dataset_dir="data/dla_dataset"
+python train.py --config-name htdemucs_vit_posttrain dataset_dir="data/dla_dataset"
+python train.py --config-name htdemucs_vit_denoiser dataset_dir="data/dla_dataset" optimizer.lr=0.0001 trainer.seed=67
+```
+
+Обучение использует Comet: предварительно настройте авторизацию, например переменную окружения `COMET_API_KEY`. Итоговый лучший чекпоинт появится здесь:
+
+```bash
+saved/htdemucs-vit-denoiser-300epochs/model_best.pth
+```
 
 ### Инференс на DLA Dataset
 
