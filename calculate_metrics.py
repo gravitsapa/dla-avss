@@ -68,7 +68,7 @@ def calculate_metrics(
                 raise ValueError(f"PESQ requires 8000 or 16000 Hz, got {sample_rate}")
             metrics = (
                 SI_SNRi(),
-                SDRi(filter_length=512, zero_mean=False),
+                SDRi(filter_length=512, zero_mean=True),
                 PESQ(
                     sample_rate=sample_rate, mode="wb" if sample_rate == 16000 else "nb"
                 ),
