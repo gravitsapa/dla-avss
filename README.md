@@ -1,79 +1,116 @@
-# Automatic Speech Recognition (ASR) with PyTorch
+# AVSS
 
-<p align="center">
-  <a href="#about">About</a> •
-  <a href="#installation">Installation</a> •
-  <a href="#how-to-use">How To Use</a> •
-  <a href="#credits">Credits</a> •
-  <a href="#license">License</a>
-</p>
+Модель HTDemucs с визуальным энкодером ViT разделения смеси двух голосов по аудио и видео движений губ.
 
-## About
+Демо-ноутбук:
+[demo.ipynb](demo.ipynb)
 
-This repository contains a template for solving ASR task with PyTorch. This template branch is a part of the [HSE DLA course](https://github.com/markovka17/dla) ASR homework. Some parts of the code are missing (or do not follow the most optimal design choices...) and students are required to fill these parts themselves (as well as writing their own models, etc.).
+## Установка
 
-See the task assignment [here](https://github.com/markovka17/dla/tree/2024/hw1_asr).
-
-## Installation
-
-Follow these steps to install the project:
-
-0. (Optional) Create and activate new environment using [`conda`](https://conda.io/projects/conda/en/latest/user-guide/getting-started.html) or `venv` ([`+pyenv`](https://github.com/pyenv/pyenv)).
-
-   a. `conda` version:
-
-   ```bash
-   # create env
-   conda create -n project_env python=PYTHON_VERSION
-
-   # activate env
-   conda activate project_env
-   ```
-
-   b. `venv` (`+pyenv`) version:
-
-   ```bash
-   # create env
-   ~/.pyenv/versions/PYTHON_VERSION/bin/python3 -m venv project_env
-
-   # alternatively, using default python version
-   python3 -m venv project_env
-
-   # activate env
-   source project_env/bin/activate
-   ```
-
-1. Install all required packages
-
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-2. Install `pre-commit`:
-   ```bash
-   pre-commit install
-   ```
-
-## How To Use
-
-To train a model, run the following command:
+Все команды выполняются из корня репозитория.
 
 ```bash
-python3 train.py -cn=CONFIG_NAME HYDRA_CONFIG_ARGUMENTS
+git clone --branch main https://github.com/gravitsapa/dla-avss.git
+cd dla-avss
+conda create -n AVSS -c conda-forge python=3.12
+conda activate AVSS
+python -m pip install -r requirements.txt
 ```
 
-Where `CONFIG_NAME` is a config from `src/configs` and `HYDRA_CONFIG_ARGUMENTS` are optional arguments.
+Можно использовать другой менеджер окружения.
 
-To run inference (evaluate the model or save predictions):
+## Использование
+
+### Скачивание весов
 
 ```bash
-python3 inference.py HYDRA_CONFIG_ARGUMENTS
+python download_resources.py
 ```
 
-## Credits
+Чекпоинт скачивается в `saved/model_best.pth`. Для другой ссылки и пути доступны аргументы `--checkpoint-url` и `--output`.
 
-This repository is based on a [PyTorch Project Template](https://github.com/Blinorot/pytorch_project_template).
+### Обучение
 
-## License
+```bash
+python train.py --config-name htdemucs_vit dataset_dir="data/dla_dataset"
+```
 
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](/LICENSE)
+Обучение использует Comet: предварительно настройте авторизацию, например переменную окружения `COMET_API_KEY`.
+
+### Инференс на DLA Dataset
+
+Ожидаются папки `audio/<split>/mix`, `audio/<split>/s1`, `audio/<split>/s2` и общая папка `mouths` в корне датасета. Для `test` эталоны необязательны.
+
+```bash
+python inference.py --config-name inference dataset_dir="data/dla_dataset" split=test ~writer
+```
+
+Для валидации замените `split=test` на `split=val`. Параметр `~writer` отключает Comet, для включения используйте `writer=cometml`.
+
+Результаты:
+
+```text
+saved/inference/htdemucs-vit-inference/
+  metrics.json
+  predictions/inference/
+    s1_predictions/<id1>_<id2>.wav
+    s2_predictions/<id1>_<id2>.wav
+```
+
+
+### Инференс на кастомном датасете
+
+```text
+data/custom_dataset/
+  audio/
+    mix/<id1>_<id2>.wav
+    s1/<id1>_<id2>.wav
+    s2/<id1>_<id2>.wav
+  mouths/
+    <id1>.npz
+    <id2>.npz
+```
+
+Папки `s1/s2` необязательны для инференса. Если присутствуют обе, рассчитываются метрики качества.
+
+```bash
+python inference.py --config-name inference_custom dataset_dir="data/custom_dataset" experiment_name=htdemucs-vit-inference-custom ~writer
+```
+
+Результаты появятся в `saved/inference/htdemucs-vit-inference-custom/predictions/inference/`.
+
+### Расчёт метрик
+
+Скрипт выводит средние SI-SNRi, SDRi, PESQ и STOI на стандартный вывод. Нужно указать корректные пути до смесей, предсказаний и эталонов.
+
+```bash
+python calculate_metrics.py --mix-dir "data/dla_dataset/audio/val/mix" --predictions-dir "saved/inference/htdemucs-vit-inference/predictions/inference" --s1-dir "data/dla_dataset/audio/val/s1" --s2-dir "data/dla_dataset/audio/val/s2"
+```
+
+Для кастомного датасета:
+
+```bash
+python calculate_metrics.py --mix-dir "data/custom_dataset/audio/mix" --predictions-dir "saved/inference/htdemucs-vit-inference-custom/predictions/inference" --s1-dir "data/custom_dataset/audio/s1" --s2-dir "data/custom_dataset/audio/s2"
+```
+
+### Бенчмарк
+
+```bash
+python benchmark.py --config-name benchmark dataset_dir="data/dla_dataset" split=test ~writer
+```
+
+Результат бенчмарка будет в `saved/inference/htdemucs-vit-benchmark/benchmark.json`.
+
+## Шаблон
+
+Репозиторий основан на [шаблоне проекта PyTorch](https://github.com/Blinorot/pytorch_project_template).
+
+## Generative AI Disclosure
+
+Генеративный ИИ не был использован.
+
+## Лицензия
+
+Проект распространяется по лицензии [MIT](LICENSE).
+
+[![Лицензия MIT](https://img.shields.io/badge/Лицензия-MIT-blue.svg)](LICENSE)

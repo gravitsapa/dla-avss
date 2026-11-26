@@ -1,0 +1,9 @@
+inference:
+  _target_: src.datasets.custom_dataset.CustomDirDataset
+  dataset_dir: ${dataset_dir}
+  target_sr: ${sample_rate}
+  shuffle_index: false
+  use_index: true
+  load_mouths: true
+  rebuild_mix: false
+  instance_transforms: null

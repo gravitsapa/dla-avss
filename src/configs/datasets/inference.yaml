@@ -1,0 +1,10 @@
+inference:
+  _target_: src.datasets.custom_dataset.DlaDataset
+  dataset_dir: ${dataset_dir}
+  split: ${split}
+  target_sr: ${sample_rate}
+  shuffle_index: false
+  use_index: true
+  load_mouths: true
+  rebuild_mix: false
+  instance_transforms: null
